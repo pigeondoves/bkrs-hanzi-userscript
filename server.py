@@ -75,6 +75,7 @@ async def watch_payload_file():
 @app.on_event("startup")
 async def startup_event():
     asyncio.create_task(watch_payload_file())
+    SESSION_LOG_FILE.touch(exist_ok=True)
     print(f"\033[93m[*] Лог текущей сессии для ИИ: {SESSION_LOG_FILE}\033[0m")
 
 
