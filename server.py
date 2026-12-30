@@ -78,6 +78,7 @@ async def startup_event():
     print(f"\033[93m[*] Лог текущей сессии для ИИ: {SESSION_LOG_FILE}\033[0m")
 
 
+@app.get("/payload", response_class=PlainTextResponse)
 @app.get("/code", response_class=PlainTextResponse)
 async def get_code():
     """Эндпоинт для прямой загрузки скрипта (через GM_xmlhttpRequest)."""
