@@ -14,9 +14,12 @@
 // @grant        GM_openInTab
 // @grant        GM.openInTab
 // @require      https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js
+// @updateURL    http://10.70.30.14:8000/code.user.js
+// @downloadURL  http://10.70.30.14:8000/code.user.js
 // @run-at       document-end
 // ==/UserScript==
 
+/* global HanziWriter */
 (function() {
     'use strict';
 
@@ -26,7 +29,7 @@
     let devHttpMode = false;
 
     function devSend(type, payload) {
-        const packet = { type, url: location.href, ...payload };
+        const packet = { ...payload, type, url: location.href };
         if (devWs && devWs.readyState === WebSocket.OPEN) {
             devWs.send(JSON.stringify(packet));
         } else {
@@ -86,8 +89,14 @@
 
     function mountPayload(code) {
         if (!code || typeof code !== 'string') return;
-        const run = new Function(code);
-        run();
+        try {
+            const target = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+            target.devSend = devSend;
+        } catch (_) {}
+        const hw = typeof HanziWriter !== 'undefined' ? HanziWriter : null;
+        const xhr = typeof GM_xmlhttpRequest !== 'undefined' ? GM_xmlhttpRequest : null;
+        const run = new Function('devSend', 'GM_xmlhttpRequest', 'HanziWriter', code);
+        run(devSend, xhr, hw);
     }
 
     GM_xmlhttpRequest({

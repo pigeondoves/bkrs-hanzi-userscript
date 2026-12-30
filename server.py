@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import socket
 from datetime import datetime
 from pathlib import Path
 from typing import Set
@@ -20,7 +21,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-PAYLOAD_FILE = Path("payload.js")
+PAYLOAD_FILE = Path(os.environ.get("DEV_PAYLOAD_FILE", "payload.js"))
 LOG_DIR = Path("logs")
 LOG_DIR.mkdir(exist_ok=True)
 
@@ -76,7 +77,15 @@ async def watch_payload_file():
 async def startup_event():
     asyncio.create_task(watch_payload_file())
     SESSION_LOG_FILE.touch(exist_ok=True)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        local_ip = s.getsockname()[0]
+        s.close()
+    except Exception:
+        local_ip = "127.0.0.1"
     print(f"\033[93m[*] Лог текущей сессии для ИИ: {SESSION_LOG_FILE}\033[0m")
+    print(f"\033[96m[*] Проверь с телефона: http://{local_ip}:8000/payload\033[0m")
 
 
 @app.get("/payload", response_class=PlainTextResponse)
@@ -88,6 +97,57 @@ async def get_code():
     return PAYLOAD_FILE.read_text(encoding="utf-8")
 
 
+@app.get("/hw.js", response_class=PlainTextResponse)
+async def get_hw_js():
+    p = Path("hanzi-writer.min.js")
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+@app.get("/hw-data/{char}")
+async def get_hw_data(char: str):
+    import urllib.request, urllib.parse
+    cache_dir = Path("hw_cache")
+    cache_dir.mkdir(exist_ok=True)
+    ch = char[0]
+    f = cache_dir / f"{ord(ch):x}.json"
+    if not f.exists():
+        cdn_base = "https://" + "cdn.jsdelivr.net"
+        u = cdn_base + "/npm/hanzi-writer-data@2.0/" + urllib.parse.quote(ch) + ".json"
+        with urllib.request.urlopen(u, timeout=15) as resp:
+            f.write_bytes(resp.read())
+    return JSONResponse(json.loads(f.read_text(encoding="utf-8")))
+
+
+@app.get("/bkrs", response_class=PlainTextResponse)
+async def proxy_bkrs(ch: str = ""):
+    import urllib.request, urllib.parse
+    if not ch:
+        return ""
+    u = "https://" + "bkrs.info/slovo.php?ch=" + urllib.parse.quote(ch)
+    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+@app.get("/code.user.js", response_class=PlainTextResponse)
+async def get_code_user_js():
+    p = Path("code.js")
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+@app.get("/test")
+async def get_test_page():
+    from fastapi.responses import HTMLResponse
+    html = """<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BKRS + HanziWriter Clean A/B Benchmark</title>
+<style>body{background:#121212;color:#eee;font-family:sans-serif;padding:20px;line-height:1.8;font-size:22px;}
+.card{background:#1e1e1e;padding:16px;border-radius:12px;margin-bottom:16px;border:1px solid #333;}</style>
+</head><body>
+<div style="font-size:14px;color:#90caf9;margin-bottom:12px;">Чистая контрольная страница (без React/Monaco)</div>
+<div class="card">我们证明这个策略不需要额外的假设。</div>
+<div class="card">对象或假设分解为可验证的事实。</div>
+</body></html>"""
+    return HTMLResponse(html)
+
 @app.post("/log")
 async def receive_http_log(request: Request):
     """Резервный HTTP-приемник логов (на случай, если сайт блокирует WebSocket через CSP)."""
@@ -96,6 +156,8 @@ async def receive_http_log(request: Request):
     except Exception:
         body = {"raw": (await request.body()).decode("utf-8", errors="ignore")}
     
+    if not isinstance(body, dict):
+        body = {"value": body}
     event_type = body.pop("type", "http_log")
     write_ai_log(event_type, body)
     return JSONResponse({"status": "ok"})
@@ -118,6 +180,8 @@ async def websocket_endpoint(websocket: WebSocket):
     try:
         while True:
             data = await websocket.receive_json()
+            if not isinstance(data, dict):
+                data = {"value": data}
             event_type = data.pop("type", "ws_log")
             write_ai_log(event_type, data)
     except WebSocketDisconnect:
