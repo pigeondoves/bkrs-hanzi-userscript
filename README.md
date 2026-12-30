@@ -1,38 +1,43 @@
-# BKRS + HanziWriter Modal (Mobile UserScript & Live Telemetry Bridge)
+# Mobile UserScript & Local Telemetry Bridge (PoC)
 
-Инструмент состоит из двух частей в одном репозитории:
-1. **Автономный UserScript (`release.js`)** для мобильного Firefox / Chrome (Tampermonkey) — всплывающая карточка словаря [БКРС](https://bkrs.info) по выделению текста с пословным разбором предложений, пиньинем, озвучкой и рукописным тренажёром [HanziWriter](https://hanziwriter.org) на `Canvas2D`.
-2. **Стенд живой отладки (`server.py` + `code.js` + `payload.js`)** — локальный FastAPI-прокси с горячей подгрузкой кода на телефон по Wi-Fi, кэшированием данных штрихов, обходом CSP и сбором JSONL-телеметрии (FPS, задержки ввода, DOM-мутации, парсинг).
+**Here's the PoC of using a local server and AI framework to debug complex web extensions.**
 
 ---
 
-## Структура репозитория
+## English
 
-| Файл | Назначение |
-| :--- | :--- |
-| `release.js` | **Готовое автономное расширение.** Работает без запущенного сервера (`@require` + прямой `GM_xmlhttpRequest` в `bkrs.info` и `cdn.jsdelivr.net`). |
-| `code.js` | **Тонкая dev-обёртка для Tampermonkey.** Подгружает свежий `payload.js` с локального сервера и пробрасывает `devSend` / `GM_xmlhttpRequest`. |
-| `payload.js` | **Dev-версия основного скрипта** с диагностикой штрихов, замерами `requestAnimationFrame` и отправкой событий в `server.py`. |
-| `server.py` | **Локальный сервер отладки (FastAPI).** Отдаёт `/payload`, проксирует `/bkrs` и `/hw-data/`, сохраняет сессии в `logs/*.jsonl`, содержит чистую A/B-страницу `/test`. |
-| `run_dev.sh` | Скрипт запуска dev-сервера с автоматическим выводом хвоста JSONL-лога при остановке (`Ctrl+C`). |
-| `hanzi-writer.min.js` | Локальный бандл `HanziWriter v3.5.0` для мгновенной отдачи по локальной сети (`/hw.js`). |
+### Overview
+This repository demonstrates a practical workflow for building and debugging complex mobile browser extensions (UserScripts) where native DevTools are unavailable or restricted:
+1. **Live Telemetry & Hot-Reload Bridge (`server.py` + `code.js` + `payload.js`):** A lightweight FastAPI server streams fresh code to a mobile browser over Wi-Fi, bypasses strict CSP policies via privileged extension XHR, caches assets, and captures real-time JSONL telemetry (frame gaps, touch input latency, DOM mutations, and parser traces) for AI-assisted diagnostics.
+2. **Standalone Extension (`release.js`):** A self-contained Tampermonkey script assembled from the debugged modules. When selecting Chinese text on any page, it shows a floating popup with word/sentence segmentation, pinyin, audio pronunciation, and a `Canvas2D` stroke-order trainer powered by HanziWriter.
+
+### Want an English Dictionary Instead of BKRS?
+The built-in dictionary parser targets the Chinese-Russian dictionary **BKRS**. If you want to use an English dictionary backend (such as MDBG, CC-CEDICT, or Pleco web), **feel free to fork this repository** and swap `fetchBkrsHtml` / `parseBkrsEntry` in `payload.js` (then slice a new `release.js`).
+
+### Repository Files
+- `release.js` — Standalone production UserScript (no local server required).
+- `code.js` — Thin Tampermonkey loader that fetches `payload.js` from your dev server.
+- `payload.js` — Full extension logic with live telemetry hooks.
+- `server.py` — FastAPI proxy, stroke-data cache, clean A/B benchmark page (`/test`), and JSONL logger.
+- `run_dev.sh` — Helper script to launch the server and print session logs on exit.
 
 ---
 
-## Быстрый старт
+## Русский
 
-### Вариант 1: Установка готового расширения (`release.js`)
-1. Откройте `release.js` (нажмите **Raw** на GitHub) в браузере с установленным **Tampermonkey** (Android Firefox / Kiwi / Chrome).
-2. Подтвердите установку скрипта.
-3. Выделите любое китайское слово или предложение на странице — ниже системного меню появится плавающая кнопка с регулировкой границ выделения (`◀ ▶`).
+### О проекте
+Репозиторий представляет собой **PoC (Proof of Concept)** связки локального сервера и ИИ-фреймворка для отладки сложных мобильных расширений (UserScript) в условиях отсутствия полноценного десктопного инспектора:
+1. **Стенд живой отладки (`server.py` + `code.js` + `payload.js`):** Локальный FastAPI-сервер по Wi-Fi отдаёт свежий код на телефон, обходит строгий CSP сайтов-носителей, кэширует данные и пишет в реальном времени JSONL-логи (просадки FPS, задержки тач-ввода, мутации DOM, ошибки парсинга) для анализа и точечных правок.
+2. **Готовое расширение (`release.js`):** Автономный скрипт для Tampermonkey (Android Firefox / Chrome), собранный из отлаженных модулей. По выделению китайского текста открывает карточку с пословным разбором предложений, пиньинем, озвучкой и рукописным тренажёром на `Canvas2D` (HanziWriter).
 
-### Вариант 2: Запуск стенда диагностики и разработки
-1. Установите зависимости и запустите сервер:
-   ```bash
-   python3 -m venv venv
-   ./venv/bin/pip install -r requirements.txt
-   ./run_dev.sh
-   ```
-2. В `code.js` и `payload.js` укажите локальный IP вашей машины в сети Wi-Fi (по умолчанию `10.70.30.14:8000`) и установите `code.js` в Tampermonkey на телефоне.
-3. Все действия на странице, ошибки парсинга и метрики штрихов будут в реальном времени печататься в терминал и сохраняться в `logs/session_YYYYMMDD_HHMMSS.jsonl`.
-4. Для проверки без влияния тяжелых SPA-сайтов откройте на телефоне контрольную страницу `http://<ВАШ_IP>:8000/test`.
+### Нужен англо-китайский словарь вместо БКРС?
+Сейчас парсер настроен на русскоязычный словарь **БКРС** (`bkrs.info`). Если вам нужен перевод на английский язык — **смело форкайте репозиторий** и замените функции `fetchBkrsHtml` и `parseBkrsEntry` под нужный вам словарь.
+
+### Быстрый старт
+- **Для использования:** откройте `release.js` (кнопка **Raw**) в мобильном браузере с установленным Tampermonkey и подтвердите установку.
+- **Для разработки и диагностики:**
+  ```bash
+  python3 -m venv venv
+  ./venv/bin/pip install -r requirements.txt
+  ./run_dev.sh
+  ```
